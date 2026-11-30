@@ -3,6 +3,60 @@ This module implements evaluation metrics for circular data.
 '''
 
 import torch
+import math
+
+
+def circular_picp(y_pred: torch.Tensor, y_target: torch.Tensor,
+                  level: float) -> torch.Tensor:
+    """Compute the empirical coverage of shortest circular prediction arcs.
+
+    Args:
+        y_pred: Predictive angles in radians, of shape (n_test, n_draws).
+            Each row contains the predictive draws at one test covariate.
+        y_target: Observed angles in radians, of shape (n_test,) or
+            (n_test, 1), in the same row order as y_pred. The tensor is
+            moved to the device of y_pred.
+        level: Nominal coverage in (0, 1], e.g., 0.95 for 95% coverage.
+
+    Returns:
+        A scalar tensor giving the fraction of observations covered by
+        their corresponding prediction arcs.
+    """
+    if y_pred.ndim != 2 or y_pred.numel() == 0:
+        raise ValueError("y_pred must have nonempty shape (n_test, n_draws).")
+
+    n_test, n_draws = y_pred.shape
+    if y_target.shape not in ((n_test,), (n_test, 1)):
+        raise ValueError("y_target must contain one observed angle per row of y_pred.")
+    if not 0 < level <= 1:
+        raise ValueError("level must be in (0, 1].")
+
+    y_pred = y_pred.to(dtype=torch.float64)
+    y_target = y_target.to(
+        device=y_pred.device, dtype=y_pred.dtype
+    ).reshape(n_test)
+
+    if not torch.isfinite(y_pred).all() or not torch.isfinite(y_target).all():
+        raise ValueError("Predicted and observed angles must be finite.")
+
+    ordered = torch.remainder(y_pred, math.tau).sort(dim=1).values
+    n_needed = math.ceil(level * n_draws)
+
+    # Duplicate the sorted angles to include arcs that cross zero.
+    extended = torch.cat((ordered, ordered + math.tau), dim=1)
+    arc_widths = extended[:, n_needed - 1 : n_needed - 1 + n_draws] - ordered
+    best_start = arc_widths.argmin(dim=1)
+
+    rows = torch.arange(n_test, device=y_pred.device)
+    start_angles = ordered[rows, best_start]
+    shortest_widths = arc_widths[rows, best_start]
+    offsets = torch.remainder(y_target - start_angles, math.tau)
+
+    tolerance = 1e-12
+    covered = (offsets <= shortest_widths + tolerance) | (
+        math.tau - offsets <= tolerance
+    )
+    return covered.to(y_pred.dtype).mean()
 
 def circular_mean_directional_error(y_pred, y_target, is_degrees=False):
     r"""
