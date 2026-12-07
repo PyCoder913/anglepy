@@ -3,8 +3,6 @@ import torch
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.model_selection import train_test_split
-from astropy.stats import kuiper_two
-from scipy.stats import f as f_dist 
 from contextlib import nullcontext
 try:
     from threadpoolctl import threadpool_limits
