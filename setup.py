@@ -34,7 +34,6 @@ setup(
         "pandas",
         "matplotlib",
         "scikit-learn",
-        "tqdm",
-        "astropy"
+        "tqdm"
     ],
 )
